@@ -31,6 +31,11 @@ public class ECPrivateKeyImpl extends ECKeyImpl implements ECPrivateKey {
 
   protected final ByteContainer s;
 
+    ECPrivateKeyImpl(byte type, byte memory, ECKeyImpl.Parameters parameters) {
+        super(type, parameters);
+        s = new ByteContainer(memory);
+    }
+
     /**
      * Construct not-initialized ecc private key
      * @param keyType key type
@@ -56,11 +61,14 @@ public class ECPrivateKeyImpl extends ECKeyImpl implements ECPrivateKey {
      */
     public ECPrivateKeyImpl(ECPrivateKeyParameters params) {
         super(params);
+        s = new ByteContainer(JCSystem.MEMORY_TYPE_PERSISTENT);
         setParameters(params);
-    s = new ByteContainer(JCSystem.MEMORY_TYPE_PERSISTENT);
     }
   
      public void setParameters(CipherParameters params){
+        if (!isDomainParametersInitialized()) {
+            setDomainParameters(((ECPrivateKeyParameters) params).getParameters());
+        }
         s.setBigInteger(((ECPrivateKeyParameters)params).getD());
     }
 

@@ -29,6 +29,7 @@ public final class ByteContainer {
     private byte[] data;
     private byte memoryType;
     private short length = 0;
+    private boolean[] transientInitialized;
 
     /**
      * Construct <code>ByteContainer</code>
@@ -106,19 +107,21 @@ public final class ByteContainer {
      * @param length length of data in byte array
      */
     public void setBytes(byte[] buff, short offset, short length) {
-        switch (memoryType) {
-            case JCSystem.MEMORY_TYPE_TRANSIENT_DESELECT:
-                data = JCSystem.makeTransientByteArray(length, JCSystem.CLEAR_ON_DESELECT);
-                break;
-            case JCSystem.MEMORY_TYPE_TRANSIENT_RESET:
-                data = JCSystem.makeTransientByteArray(length, JCSystem.CLEAR_ON_DESELECT);
-                break;
-            default:
-                data = new byte[length];
-                break;
+        if (memoryType == JCSystem.MEMORY_TYPE_PERSISTENT) {
+            data = new byte[length];
+        } else {
+            byte event = memoryType == JCSystem.MEMORY_TYPE_TRANSIENT_RESET
+                    ? JCSystem.CLEAR_ON_RESET : JCSystem.CLEAR_ON_DESELECT;
+            data = JCSystem.makeTransientByteArray(length, event);
+            // The simulator clears transient arrays, but not the Java length field.
+            if (transientInitialized == null) {
+                transientInitialized = JCSystem.makeTransientBooleanArray((short) 1, event);
+            }
         }
         Util.arrayCopy(buff, offset, data, (short) 0, length);
-        // current length
+        if (transientInitialized != null) {
+            transientInitialized[0] = true;
+        }
         this.length = length;
     }
 
@@ -127,7 +130,7 @@ public final class ByteContainer {
      * @return BigInteger
      */
     public BigInteger getBigInteger() {
-        if (length == 0) {
+        if (!isInitialized()) {
             CryptoException.throwIt(CryptoException.UNINITIALIZED_KEY);
         }
         return new BigInteger(1, data);
@@ -139,7 +142,7 @@ public final class ByteContainer {
      * @return plain byte array
      */
     public byte[] getBytes(byte event) {
-        if (length == 0) {
+        if (!isInitialized()) {
             CryptoException.throwIt(CryptoException.UNINITIALIZED_KEY);
         }
         byte[] result = JCSystem.makeTransientByteArray(length, event);
@@ -154,7 +157,7 @@ public final class ByteContainer {
      * @return bytes copied
      */
     public short getBytes(byte[] dest, short offset) {
-        if (length == 0) {
+        if (!isInitialized()) {
             CryptoException.throwIt(CryptoException.UNINITIALIZED_KEY);
         }
         if (dest.length - offset < length) {
@@ -180,6 +183,6 @@ public final class ByteContainer {
      * @return <code>true</code> if the container has been initialized
      */
     public boolean isInitialized() {
-        return length > 0;
+        return length > 0 && (transientInitialized == null || transientInitialized[0]);
     }
 }

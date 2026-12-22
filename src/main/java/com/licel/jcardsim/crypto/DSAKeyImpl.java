@@ -34,9 +34,18 @@ import org.bouncycastle.crypto.params.DSAValidationParameters;
  */
 public class DSAKeyImpl extends KeyImpl implements DSAKey {
 
-    protected ByteContainer p = new ByteContainer();
-    protected ByteContainer q = new ByteContainer();
-    protected ByteContainer g = new ByteContainer();
+    protected final ByteContainer p, q, g;
+    private final boolean shared;
+
+    DSAKeyImpl(byte type, short size, byte memory, DSAKeyImpl parameters) {
+        this.type = type;
+        this.size = size;
+        shared = parameters != null;
+        p = shared ? parameters.p : new ByteContainer(memory);
+        q = shared ? parameters.q : new ByteContainer(memory);
+        g = shared ? parameters.g : new ByteContainer(memory);
+    }
+
     protected boolean isPrivate;
 
     /**
@@ -47,8 +56,7 @@ public class DSAKeyImpl extends KeyImpl implements DSAKey {
      * @see KeyBuilder
      */
     public DSAKeyImpl(byte keyType, short keySize) {
-        this.size = keySize;
-        type = keyType;
+        this(keyType, keySize, javacard.framework.JCSystem.MEMORY_TYPE_PERSISTENT, null);
     }
 
     /**
@@ -70,6 +78,9 @@ public class DSAKeyImpl extends KeyImpl implements DSAKey {
     }
     
     public void clearKey() {
+        if (shared) {
+            return;
+        }
         p.clear();
         q.clear();
         g.clear();
@@ -124,7 +135,7 @@ public class DSAKeyImpl extends KeyImpl implements DSAKey {
      * @return parameters for use with BouncyCastle API
      */
     public KeyGenerationParameters getKeyGenerationParameters(SecureRandom rnd) {
-        if (isInitialized()) {
+        if (p.isInitialized() && q.isInitialized() && g.isInitialized()) {
             return new DSAKeyGenerationParameters(rnd, new DSAParameters(p.getBigInteger(), q.getBigInteger(), g.getBigInteger()));
         }
         return getDefaultKeyGenerationParameters(size, rnd);

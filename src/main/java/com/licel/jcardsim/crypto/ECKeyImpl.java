@@ -24,6 +24,7 @@ import javacard.security.KeyBuilder;
 import javacard.security.KeyPair;
 import org.bouncycastle.asn1.sec.SECNamedCurves;
 import org.bouncycastle.asn1.x9.X9ECParameters;
+import org.bouncycastle.crypto.CipherParameters;
 import org.bouncycastle.crypto.KeyGenerationParameters;
 import org.bouncycastle.crypto.params.ECDomainParameters;
 import org.bouncycastle.crypto.params.ECKeyGenerationParameters;
@@ -38,16 +39,50 @@ import org.bouncycastle.math.ec.ECCurve;
  */
 public abstract class ECKeyImpl extends KeyImpl implements ECKey {
 
-    protected final ByteContainer a;
-    protected final ByteContainer b;
-    protected final ByteContainer g;
-    protected final ByteContainer r;
-    protected final ByteContainer fp;
-    protected short k;
-    protected short e1;
-    protected short e2;
-    protected short e3;
-    protected boolean isKInitialized;
+    private final Domain domain;
+    private final boolean shared;
+
+    private static final class Domain {
+        final ByteContainer a, b, g, r, fp;
+        final short[] values;
+        static final int K = 0, E1 = 1, E2 = 2, E3 = 3, HAS_K = 4;
+
+        Domain(byte memory) {
+            a = new ByteContainer(memory);
+            b = new ByteContainer(memory);
+            g = new ByteContainer(memory);
+            r = new ByteContainer(memory);
+            fp = new ByteContainer(memory);
+            values = memory == JCSystem.MEMORY_TYPE_PERSISTENT ? new short[5]
+                    : JCSystem.makeTransientShortArray((short) 5, memory == JCSystem.MEMORY_TYPE_TRANSIENT_RESET
+                            ? JCSystem.CLEAR_ON_RESET : JCSystem.CLEAR_ON_DESELECT);
+        }
+    }
+
+    static final class Parameters extends ECKeyImpl {
+        Parameters(byte type, short size, byte memory) {
+            super(type, size, memory, null);
+        }
+
+        public boolean isInitialized() {
+            return isDomainParametersInitialized();
+        }
+
+        public CipherParameters getParameters() {
+            return new ECKeyParameters(false, getDomainParameters()) { };
+        }
+
+        public void setParameters(CipherParameters parameters) {
+            setDomainParameters(((ECKeyParameters) parameters).getParameters());
+        }
+    }
+
+    ECKeyImpl(byte type, ECKeyImpl parameters) {
+        this.type = type;
+        size = parameters.getSize();
+        domain = parameters.domain;
+        shared = true;
+    }
 
     /**
      * Construct not-initialized ecc key
@@ -73,12 +108,11 @@ public abstract class ECKeyImpl extends KeyImpl implements ECKey {
             byte keyType, short keySize, byte memoryType, ECDomainParameters domainParameters) {
         this.size = keySize;
         this.type = keyType;
-        a = new ByteContainer(memoryType);
-        b = new ByteContainer(memoryType);
-        g = new ByteContainer(memoryType);
-        r = new ByteContainer(memoryType);
-        fp = new ByteContainer(memoryType);
-        setDomainParameters(domainParameters);
+        domain = new Domain(memoryType);
+        shared = false;
+        if (domainParameters != null) {
+            setDomainParameters(domainParameters);
+        }
     }
 
     /**
@@ -107,24 +141,25 @@ public abstract class ECKeyImpl extends KeyImpl implements ECKey {
     }
 
     public void clearKey() {
-        a.clear();
-        b.clear();
-        g.clear();
-        r.clear();
-        fp.clear();
-        k = 0;
-        e1 = 0;
-        e2 = 0;
-        e3 = 0;
+        if (shared) {
+            return;
+        }
+        domain.a.clear();
+        domain.b.clear();
+        domain.g.clear();
+        domain.r.clear();
+        domain.fp.clear();
+        java.util.Arrays.fill(domain.values, (short) 0);
     }
 
     protected boolean isDomainParametersInitialized() {
-        return (a.isInitialized() && b.isInitialized() && g.isInitialized() && r.isInitialized()
-                && isKInitialized && (fp.isInitialized() || k != 0));
+        return (domain.a.isInitialized() && domain.b.isInitialized() && domain.g.isInitialized() && domain.r.isInitialized()
+                && domain.values[Domain.HAS_K] != 0 && (domain.fp.isInitialized() || domain.values[Domain.E1] != 0));
     }    
 
     public void setFieldFP(byte[] buffer, short offset, short length) throws CryptoException {
-        fp.setBytes(buffer, offset, length);
+        domain.fp.setBytes(buffer, offset, length);
+        domain.values[Domain.E1] = 0;
     }
 
     public void setFieldF2M(short e) throws CryptoException {
@@ -132,57 +167,63 @@ public abstract class ECKeyImpl extends KeyImpl implements ECKey {
     }
 
     public void setFieldF2M(short e1, short e2, short e3) throws CryptoException {
-        this.e1 = e1;
-        this.e2 = e2;
-        this.e3 = e3;
+        domain.fp.clear();
+        domain.values[Domain.E1] = e1;
+        domain.values[Domain.E2] = e2;
+        domain.values[Domain.E3] = e3;
     }
 
     public void setA(byte[] buffer, short offset, short length) throws CryptoException {
-        a.setBytes(buffer, offset, length);
+        domain.a.setBytes(buffer, offset, length);
     }
 
     public void setB(byte[] buffer, short offset, short length) throws CryptoException {
-        b.setBytes(buffer, offset, length);
+        domain.b.setBytes(buffer, offset, length);
     }
 
     public void setG(byte[] buffer, short offset, short length) throws CryptoException {
-        g.setBytes(buffer, offset, length);
+        domain.g.setBytes(buffer, offset, length);
     }
 
     public void setR(byte[] buffer, short offset, short length) throws CryptoException {
-        r.setBytes(buffer, offset, length);
+        domain.r.setBytes(buffer, offset, length);
     }
 
     public void setK(short K) {
-        this.k = K;
-        isKInitialized = true;
+        domain.values[Domain.K] = K;
+        domain.values[Domain.HAS_K] = 1;
     }
 
     public short getField(byte[] buffer, short offset) throws CryptoException {
-        return fp.getBytes(buffer, offset);
+        if (domain.values[Domain.E1] != 0) {
+            BigInteger polynomial = BigInteger.ONE.setBit(size).setBit(domain.values[Domain.E1])
+                    .setBit(domain.values[Domain.E2]).setBit(domain.values[Domain.E3]);
+            return new ByteContainer(polynomial).getBytes(buffer, offset);
+        }
+        return domain.fp.getBytes(buffer, offset);
     }
 
     public short getA(byte[] buffer, short offset) throws CryptoException {
-        return a.getBytes(buffer, offset);
+        return domain.a.getBytes(buffer, offset);
     }
 
     public short getB(byte[] buffer, short offset) throws CryptoException {
-        return b.getBytes(buffer, offset);
+        return domain.b.getBytes(buffer, offset);
     }
 
     public short getG(byte[] buffer, short offset) throws CryptoException {
-        return g.getBytes(buffer, offset);
+        return domain.g.getBytes(buffer, offset);
     }
 
     public short getR(byte[] buffer, short offset) throws CryptoException {
-        return r.getBytes(buffer, offset);
+        return domain.r.getBytes(buffer, offset);
     }
 
     public short getK() throws CryptoException {
-        if (!isKInitialized) {
+        if (domain.values[Domain.HAS_K] == 0) {
             CryptoException.throwIt(CryptoException.UNINITIALIZED_KEY);
         }
-        return k;
+        return domain.values[Domain.K];
     }
 
     /**
@@ -197,14 +238,15 @@ public abstract class ECKeyImpl extends KeyImpl implements ECKey {
             CryptoException.throwIt(CryptoException.UNINITIALIZED_KEY);
         }
         ECCurve curve = null;
-        if (fp.isInitialized()) {
-            curve = new ECCurve.Fp(fp.getBigInteger(), a.getBigInteger(), b.getBigInteger());
+        if (domain.fp.isInitialized()) {
+            curve = new ECCurve.Fp(domain.fp.getBigInteger(), domain.a.getBigInteger(), domain.b.getBigInteger());
         } else {
-            curve = new ECCurve.F2m(size, e1, e2, e3, a.getBigInteger(), b.getBigInteger(),
-                    r.getBigInteger(), BigInteger.valueOf(k));
+            curve = new ECCurve.F2m(size, domain.values[Domain.E1], domain.values[Domain.E2],
+                    domain.values[Domain.E3], domain.a.getBigInteger(), domain.b.getBigInteger(),
+                    domain.r.getBigInteger(), BigInteger.valueOf(domain.values[Domain.K]));
         }
-        return new ECDomainParameters(curve, curve.decodePoint(g.getBytes(JCSystem.CLEAR_ON_RESET)),
-                r.getBigInteger(), BigInteger.valueOf(k));
+        return new ECDomainParameters(curve, curve.decodePoint(domain.g.getBytes(JCSystem.CLEAR_ON_RESET)),
+                domain.r.getBigInteger(), BigInteger.valueOf(domain.values[Domain.K]));
     }
 
     /**
@@ -215,17 +257,18 @@ public abstract class ECKeyImpl extends KeyImpl implements ECKey {
      * @see ECDomainParameters
      */
     final void setDomainParameters(ECDomainParameters parameters) {
-        a.setBigInteger(parameters.getCurve().getA().toBigInteger());
-        b.setBigInteger(parameters.getCurve().getB().toBigInteger());
+        domain.a.setBigInteger(parameters.getCurve().getA().toBigInteger());
+        domain.b.setBigInteger(parameters.getCurve().getB().toBigInteger());
         // generator
-        g.setBytes(parameters.getG().getEncoded(false));
+        domain.g.setBytes(parameters.getG().getEncoded(false));
         // order
-        r.setBigInteger(parameters.getN());
+        domain.r.setBigInteger(parameters.getN());
         // cofactor
         setK(parameters.getH().shortValue());
         if (parameters.getCurve() instanceof ECCurve.Fp) {
             ECCurve.Fp ecfp = (ECCurve.Fp) parameters.getCurve();
-            fp.setBigInteger(ecfp.getQ());
+            domain.values[Domain.E1] = 0;
+            domain.fp.setBigInteger(ecfp.getQ());
         } else {
             ECCurve.F2m ecf2m = (ECCurve.F2m) parameters.getCurve();
             setFieldF2M((short) ecf2m.getK1(), (short) ecf2m.getK2(), (short) ecf2m.getK3());
@@ -280,7 +323,9 @@ public abstract class ECKeyImpl extends KeyImpl implements ECKey {
             case 283:
             case 409:
             case 571:
-                if ((keyType != KeyBuilder.TYPE_EC_F2M_PRIVATE) & (keyType != KeyBuilder.TYPE_EC_F2M_PUBLIC)) {
+                if (keyType != KeyBuilder.TYPE_EC_F2M_PRIVATE && keyType != KeyBuilder.TYPE_EC_F2M_PUBLIC
+                        && keyType != KeyBuilder.TYPE_EC_F2M_PRIVATE_TRANSIENT_RESET
+                        && keyType != KeyBuilder.TYPE_EC_F2M_PRIVATE_TRANSIENT_DESELECT) {
                     CryptoException.throwIt(CryptoException.ILLEGAL_VALUE);
                 }
                 curveName = "sect" + keySize + "r1";
@@ -293,9 +338,10 @@ public abstract class ECKeyImpl extends KeyImpl implements ECKey {
             case 256:
             case 384:
             case 521:
-        if (keyType != KeyBuilder.TYPE_EC_FP_PRIVATE
-            && keyType != KeyBuilder.TYPE_EC_FP_PRIVATE_TRANSIENT_DESELECT
-            && keyType != KeyBuilder.TYPE_EC_FP_PUBLIC) {
+                if (keyType != KeyBuilder.TYPE_EC_FP_PRIVATE
+                    && keyType != KeyBuilder.TYPE_EC_FP_PRIVATE_TRANSIENT_RESET
+                    && keyType != KeyBuilder.TYPE_EC_FP_PRIVATE_TRANSIENT_DESELECT
+                    && keyType != KeyBuilder.TYPE_EC_FP_PUBLIC) {
                     CryptoException.throwIt(CryptoException.ILLEGAL_VALUE);
                 }
                 curveName = "secp" + keySize + "r1";

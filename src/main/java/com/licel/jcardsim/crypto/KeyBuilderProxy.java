@@ -33,7 +33,7 @@ public class KeyBuilderProxy {
      * @param keyType the type of key to be generated. Valid codes listed in TYPE.. constants.
      * See {@link KeyBuilder#TYPE_DES_TRANSIENT_RESET}.
      * @param keyLength the key size in bits. The valid key bit lengths are key type dependent. Some common
-     * key lengths are listed above above in the LENGTH_.. constants.
+     * key lengths are listed above in the LENGTH_.. constants.
      * See {@link KeyBuilder#LENGTH_DES}.
      * @param keyEncryption if <code>true</code> this boolean requests a key implementation
      * which implements the <code>javacardx.crypto.KeyEncryption</code> interface.
@@ -145,4 +145,17 @@ public class KeyBuilderProxy {
         return key;
     }
 
+    public static Key buildKey(byte algorithmicKeyType, byte keyMemoryType, short keyLength,
+            boolean keyEncryption) throws CryptoException {
+        return KeyFactory.build(algorithmicKeyType, keyMemoryType, keyLength, keyEncryption, null);
+    }
+
+    public static Key buildKeyWithSharedDomain(byte algorithmicKeyType, byte keyMemoryType,
+            Key domainParameters, boolean keyEncryption) throws CryptoException {
+        if (domainParameters == null) {
+            CryptoException.throwIt(CryptoException.NO_SUCH_ALGORITHM);
+        }
+        return KeyFactory.build(algorithmicKeyType, keyMemoryType, domainParameters.getSize(),
+                keyEncryption, domainParameters);
+    }
 }

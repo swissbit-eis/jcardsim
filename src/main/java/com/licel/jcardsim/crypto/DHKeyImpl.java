@@ -27,13 +27,26 @@ import org.bouncycastle.crypto.params.DHKeyParameters;
 import org.bouncycastle.crypto.params.DHParameters;
 import org.bouncycastle.util.encoders.Hex;
 
-public abstract class DHKeyImpl extends KeyImpl implements DHKey {
+public class DHKeyImpl extends KeyImpl implements DHKey {
     
+    protected DHKeyImpl() {
+        this((byte) 0, (short) 0, javacard.framework.JCSystem.MEMORY_TYPE_PERSISTENT, null);
+    }
+
     public static final short LENGTH_DH_1536 = 1536;
     
-    protected ByteContainer p = new ByteContainer();
-    protected ByteContainer q = new ByteContainer();
-    protected ByteContainer g = new ByteContainer();
+    protected final ByteContainer p, q, g;
+    private final boolean shared;
+
+    DHKeyImpl(byte type, short size, byte memory, DHKeyImpl parameters) {
+        this.type = type;
+        this.size = size;
+        shared = parameters != null;
+        p = shared ? parameters.p : new ByteContainer(memory);
+        q = shared ? parameters.q : new ByteContainer(memory);
+        g = shared ? parameters.g : new ByteContainer(memory);
+    }
+
         
     private static final String rfc2409_1024_p = "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD1"
     + "29024E088A67CC74020BBEA63B139B22514A08798E3404DD" + "EF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245"
@@ -102,6 +115,9 @@ public abstract class DHKeyImpl extends KeyImpl implements DHKey {
     }
 
     public void clearKey() {
+        if (shared) {
+            return;
+        }
         p.clear();
         q.clear();
         g.clear();

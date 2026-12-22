@@ -30,6 +30,11 @@ public final class DHPrivateKeyImpl extends DHKeyImpl implements DHPrivateKey {
         
     protected ByteContainer x = new ByteContainer();
     
+    DHPrivateKeyImpl(byte type, short size, byte memory, DHKeyImpl parameters) {
+        super(type, size, memory, parameters);
+        x = new ByteContainer(memory);
+    }
+
     public DHPrivateKeyImpl(short size) {
         this.size = size;
         type = KeyBuilder.TYPE_DH_PRIVATE;
