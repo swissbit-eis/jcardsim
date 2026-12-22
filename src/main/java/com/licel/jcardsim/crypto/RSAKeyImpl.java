@@ -40,6 +40,13 @@ public class RSAKeyImpl extends KeyImpl implements RSAPrivateKey, RSAPublicKey {
     protected ByteContainer modulus = new ByteContainer();
     protected boolean isPrivate;
 
+    RSAKeyImpl(byte type, short size, byte memory) {
+        this(type != KeyBuilder.TYPE_RSA_PUBLIC, size);
+        this.type = type;
+        exponent = new ByteContainer(memory);
+        modulus = new ByteContainer(memory);
+    }
+
     /**
      * Construct not-initialized rsa key
      *

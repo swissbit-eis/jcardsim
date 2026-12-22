@@ -156,6 +156,7 @@ public final class KeyPairImpl {
         if ((publicKey != null) && !(publicKey instanceof KeyWithParameters)) {
             CryptoException.throwIt(CryptoException.ILLEGAL_VALUE);
         }
+        keyLength = publicKey != null ? publicKey.getSize() : privateKey.getSize();
         this.publicKey = publicKey;
         if (this.publicKey != null) {
             selectAlgorithmByType(this.publicKey.getType());
@@ -191,26 +192,40 @@ public final class KeyPairImpl {
 
     private void selectAlgorithmByType(byte keyType) {
         switch (keyType) {
+            case KeyBuilder.TYPE_RSA_PRIVATE_TRANSIENT_RESET:
+            case KeyBuilder.TYPE_RSA_PRIVATE_TRANSIENT_DESELECT:
             case KeyBuilder.TYPE_RSA_PRIVATE:
             case KeyBuilder.TYPE_RSA_PUBLIC:
                 algorithm = KeyPair.ALG_RSA;
                 break;
+            case KeyBuilder.TYPE_RSA_CRT_PRIVATE_TRANSIENT_RESET:
+            case KeyBuilder.TYPE_RSA_CRT_PRIVATE_TRANSIENT_DESELECT:
             case KeyBuilder.TYPE_RSA_CRT_PRIVATE:
                 algorithm = KeyPair.ALG_RSA_CRT;
                 break;
             case KeyBuilder.TYPE_EC_F2M_PUBLIC:
+            case KeyBuilder.TYPE_EC_F2M_PRIVATE_TRANSIENT_RESET:
+            case KeyBuilder.TYPE_EC_F2M_PRIVATE_TRANSIENT_DESELECT:
             case KeyBuilder.TYPE_EC_F2M_PRIVATE:
                 algorithm = KeyPair.ALG_EC_F2M;
                 break;
             case KeyBuilder.TYPE_EC_FP_PUBLIC:
+            case KeyBuilder.TYPE_EC_FP_PRIVATE_TRANSIENT_RESET:
+            case KeyBuilder.TYPE_EC_FP_PRIVATE_TRANSIENT_DESELECT:
             case KeyBuilder.TYPE_EC_FP_PRIVATE:
                 algorithm = KeyPair.ALG_EC_FP;
                 break;
             case KeyBuilder.TYPE_DSA_PUBLIC:
+            case KeyBuilder.TYPE_DSA_PRIVATE_TRANSIENT_RESET:
+            case KeyBuilder.TYPE_DSA_PRIVATE_TRANSIENT_DESELECT:
             case KeyBuilder.TYPE_DSA_PRIVATE:
                 algorithm = KeyPair.ALG_DSA;
                 break;
+            case KeyBuilder.TYPE_DH_PUBLIC_TRANSIENT_RESET:
+            case KeyBuilder.TYPE_DH_PUBLIC_TRANSIENT_DESELECT:
             case KeyBuilder.TYPE_DH_PUBLIC:
+            case KeyBuilder.TYPE_DH_PRIVATE_TRANSIENT_RESET:
+            case KeyBuilder.TYPE_DH_PRIVATE_TRANSIENT_DESELECT:
             case KeyBuilder.TYPE_DH_PRIVATE:
                 algorithm = KeyPair.ALG_DH;
                 break;    
@@ -302,9 +317,6 @@ public final class KeyPairImpl {
             default:
                 CryptoException.throwIt(CryptoException.NO_SUCH_ALGORITHM);
                 break;
-        }
-        if(publicKey!=null && keyLength == 0){
-            keyLength = publicKey.getSize();
         }
         if(publicKey == null){
             publicKey = (PublicKey) KeyBuilder.buildKey(publicKeyType, keyLength, false);

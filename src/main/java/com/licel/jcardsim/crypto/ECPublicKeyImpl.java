@@ -32,6 +32,16 @@ public class ECPublicKeyImpl extends ECKeyImpl implements ECPublicKey {
 
     protected ByteContainer w = new ByteContainer();
 
+    ECPublicKeyImpl(byte type, byte memory, ECKeyImpl.Parameters parameters) {
+        super(type, parameters);
+        w = new ByteContainer(memory);
+    }
+
+    ECPublicKeyImpl(byte type, short size, byte memory) {
+        super(type, size, memory);
+        w = new ByteContainer(memory);
+    }
+
     /**
      * Construct not-initialized ecc public key
      * @param keyType key type
@@ -55,6 +65,9 @@ public class ECPublicKeyImpl extends ECKeyImpl implements ECPublicKey {
     }
  
      public void setParameters(CipherParameters params){
+        if (!isDomainParametersInitialized()) {
+            setDomainParameters(((ECPublicKeyParameters) params).getParameters());
+        }
         w.setBytes(((ECPublicKeyParameters)params).getQ().getEncoded(false));
     }
     

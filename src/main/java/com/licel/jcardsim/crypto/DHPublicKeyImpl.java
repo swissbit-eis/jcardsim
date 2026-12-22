@@ -30,6 +30,11 @@ public final class DHPublicKeyImpl extends DHKeyImpl implements DHPublicKey {
     
     protected ByteContainer y = new ByteContainer();
     
+    DHPublicKeyImpl(byte type, short size, byte memory, DHKeyImpl parameters) {
+        super(type, size, memory, parameters);
+        y = new ByteContainer(memory);
+    }
+
     public DHPublicKeyImpl(short size) {
         this.size = size;
         type = KeyBuilder.TYPE_DH_PUBLIC;

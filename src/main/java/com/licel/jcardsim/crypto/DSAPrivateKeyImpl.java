@@ -32,6 +32,11 @@ public class DSAPrivateKeyImpl extends DSAKeyImpl implements DSAPrivateKey {
 
     protected ByteContainer x = new ByteContainer();
 
+    DSAPrivateKeyImpl(byte type, short size, byte memory, DSAKeyImpl parameters) {
+        super(type, size, memory, parameters);
+        x = new ByteContainer(memory);
+    }
+
     /**
      * Construct not-initialized dsa private key
      * @param keySize key size it bits

@@ -36,6 +36,15 @@ public class RSAPrivateCrtKeyImpl extends RSAKeyImpl implements RSAPrivateCrtKey
     protected ByteContainer dq1 = new ByteContainer();
     protected ByteContainer pq = new ByteContainer();
 
+    RSAPrivateCrtKeyImpl(byte type, short size, byte memory) {
+        super(type, size, memory);
+        p = new ByteContainer(memory);
+        q = new ByteContainer(memory);
+        dp1 = new ByteContainer(memory);
+        dq1 = new ByteContainer(memory);
+        pq = new ByteContainer(memory);
+    }
+
     /**
      * Construct not-initialized rsa private crt key
      * @param keySize key size it bits (modulus size)
